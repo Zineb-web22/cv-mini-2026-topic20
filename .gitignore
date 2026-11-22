@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.pt
+*.pth
+.env
+*secret*
+*token*
+.pytest_cache/
+*.aux
+*.log
+*.out
+*.toc

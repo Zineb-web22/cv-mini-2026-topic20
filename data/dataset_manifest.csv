@@ -1,0 +1,6 @@
+split_id,source,num_samples,seed,role
+cifar100_train,CIFAR-100 train,45000,42,linear_classifier_training
+cifar100_val,CIFAR-100 train (10% stratified),5000,42,temperature_scaling_and_conformal_calibration
+gaussian_noise_sev_1,WNJXYK/TTA-CIFAR-100-C (v1.0),10000,42,corrupted_evaluation_severity_1
+gaussian_noise_sev_3,WNJXYK/TTA-CIFAR-100-C (v1.0),10000,42,corrupted_evaluation_severity_3
+gaussian_noise_sev_5,WNJXYK/TTA-CIFAR-100-C (v1.0),10000,42,corrupted_evaluation_severity_5

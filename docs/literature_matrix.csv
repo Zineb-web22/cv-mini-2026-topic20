@@ -1,0 +1,4 @@
+source_key,type,task_and_metric,split_notes,limitation_for_project
+Source A: CIFAR-10-C / CIFAR-100-C,corruption_benchmark,Image classification under corruptions; error / mCE / calibration,Synthetic corruptions across severities 1..5,"Synthetic pixel corruptions (e.g., Gaussian noise) do not capture all real-world domain shifts or full agent decision loops."
+Source B: ImageNet-C,corruption_benchmark,Large-scale corruption robustness benchmark,ImageNet validation corruptions across 5 severities,Higher resolution and larger scale than CIFAR-100-C; used here as benchmark context rather than primary test set.
+Main Reading: SigLIP 2,vision_language_model_family,Multimodal / visual representation learning,Pretrained frozen visual encoder (`google/siglip2-base-patch16-224`),Evaluated as a frozen visual feature extractor with a linear head rather than end-to-end vision-language agent action execution.
