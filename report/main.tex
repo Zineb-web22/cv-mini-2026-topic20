@@ -4,33 +4,98 @@
 \usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage{amsmath}
+\usepackage{amssymb}
 
 \title{Uncertainty-Aware Visual Perception and Decision-Making for Vision-Language Agents (Subject 20)}
-\author{Student ID: [YOUR\_STUDENT\_ID] \quad Supervisor: Dr. Mohammed Anouar Naoui}
-\date{November 2026 \quad Repo: cv-mini-2026-topic20 \quad Commit: [FINAL\_COMMIT\_HASH]}
+\author{Zineb Ben naceur \and Mamma sai \quad Supervisor: Dr. Mohammed Anouar Naoui}
+\date{November 2026 \quad Repo: cv-mini-2026-topic20}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Reliable visual perception under distribution shifts is critical for vision-language agents when deciding whether to act or abstain. In this mini-research project (Subject 20), we freeze a pretrained \texttt{google/siglip2-base-patch16-224} visual encoder, train a linear classifier on clean \texttt{CIFAR-100} training features (45,000 train / 5,000 stratified validation, seed 42), fit post-hoc temperature scaling ($T = 0.8033$) and split conformal quantile ($\hat{q} = 0.8664$, $\alpha = 0.10$) strictly on the validation split, and evaluate robustness and selective prediction on \texttt{CIFAR-100-C} Gaussian noise across severities 1, 3, and 5. On clean validation, temperature scaling reduces Expected Calibration Error (ECE) from $0.0410$ to $0.0138$, whereas under severe noise (severity 5) accuracy drops to $0.2294$ and $T < 1$ increases ECE to $0.1618$. Rejecting the top $30\%$ most uncertain examples improves selective accuracy across all evaluated splits. This study is limited to synthetic Gaussian noise corruptions on frozen visual features and does not evaluate end-to-end physical or autonomous control.
+Reliable visual perception under distribution shifts is critical for vision-language and decision-making agents when determining whether to act with confidence or abstain under ambiguity. In this mini-research project (Subject 20), we freeze a pretrained \texttt{google/siglip2-base-patch16-224} visual encoder, train a linear classifier (\texttt{nn.Linear(768, 100)}) on clean \texttt{CIFAR-100} training features (45,000 train / 5,000 stratified validation split, \texttt{seed=42}), fit post-hoc temperature scaling ($T = 0.8033$) and a split conformal nonconformity quantile ($\hat{q} = 0.8664$ at $\alpha = 0.10$) strictly on the validation split, and evaluate robustness and selective prediction on \texttt{CIFAR-100-C} Gaussian noise across severities $1$, $3$, and $5$. On clean validation (\texttt{Clean\_Val}), temperature scaling reduces Expected Calibration Error (ECE) from $0.0410$ to $0.0138$, whereas under severe noise (\texttt{GaussianNoise\_Sev5}) accuracy drops to $0.2294$ and $T < 1$ increases ECE to $0.1618$. Rejecting the top $30\%$ most uncertain predictions improves selective accuracy across all evaluated splits. This study is restricted to controlled offline evaluation on frozen visual representations and synthetic Gaussian noise corruptions, without claiming autonomous navigation or physical control.
 \end{abstract}
 
 \section{Introduction}
-Vision-language and decision-making agents face degraded visual inputs in real-world environments. Treating uncalibrated model predictions as certain can cause avoidable errors. This project investigates whether calibrated prediction confidence and uncertainty-based abstention identify uncertain predictions under visual corruptions using a frozen \texttt{SigLIP 2} visual backbone and a linear classification head.
+Vision-language and decision-making agents operating in real-world environments frequently encounter degraded visual inputs caused by sensor noise, illumination shifts, compression artifacts, or environmental perturbations. When an agent treats uncalibrated softmax probabilities as reliable indicators of correctness, overconfident errors can trigger risky or costly downstream actions. Consequently, trustworthy visual perception requires not only accurate recognition under nominal conditions, but also calibrated confidence estimation and a principled mechanism to abstain when visual evidence becomes ambiguous.
+
+In controlled mini-research settings, understanding how visual representations behave under distribution shift requires separating representation quality, confidence calibration, and selective abstention. Rather than assuming end-to-end multimodal autonomy, this project examines a focused perceptual decision subproblem: using a frozen \texttt{google/siglip2-base-patch16-224} vision encoder with a linear classification head on \texttt{CIFAR-100} and \texttt{CIFAR-100-C} (\texttt{gaussian\_noise}), evaluating post-hoc calibration via temperature scaling alongside uncertainty-based abstention via normalized Shannon entropy and split conformal prediction.
+
+\subsection{Research Gap and Objectives}
+Existing robustness benchmarks primarily emphasize aggregate top-1 classification accuracy across corruption suites, while calibration studies frequently evaluate post-hoc scaling under clean or mild shift regimes. Less attention is given in compact controlled studies to how clean-fitted temperature scaling ($T < 1$) interacts with selective abstention across escalating Gaussian noise severities on frozen \texttt{SigLIP 2} features. Specifically, this project addresses three research objectives:
+\begin{enumerate}
+    \item Quantify classification accuracy, Expected Calibration Error (ECE), and error-detection discrimination (AUROC) on clean validation features and \texttt{CIFAR-100-C} Gaussian noise at severities $1$, $3$, and $5$.
+    \item Compare calibrated confidence ranking, normalized Shannon entropy, and split conformal thresholding ($\alpha = 0.10$) for selective prediction across varying rejection rates.
+    \item Diagnose calibration drift and high-confidence failure modes under severe corruption, while maintaining strict leakage-free experimental hygiene and reproducibility.
+\end{enumerate}
 
 \section{Related Work}
-We position our experiment relative to \texttt{CIFAR-10-C}/\texttt{CIFAR-100-C} corruption benchmarks \cite{hendrycks2019benchmarking}, \texttt{ImageNet-C} robustness evaluation, temperature scaling calibration \cite{guo2017calibration}, and \texttt{SigLIP 2} visual representations \cite{siglip2_2025}. Unlike prior work that benchmarks end-to-end systems or large-scale pretraining, our six-week controlled mini-project isolates post-hoc calibration and abstention on frozen 768-dimensional L2-normalized features under Gaussian noise severity shifts.
+Our experimental framing draws on four intersecting lines of research in computer vision and trustworthy machine learning:
+
+\subsection{Common Corruptions and Distribution Shift}
+Hendrycks and Dietterich introduced standardized corruption benchmarks (\texttt{CIFAR-10-C}, \texttt{CIFAR-100-C}, and \texttt{ImageNet-C}) spanning diverse synthetic corruption families across five discrete severity levels to evaluate out-of-distribution robustness on visual recognition benchmarks \cite{hendrycks2019benchmarking,krizhevsky2009learning}. Unlike adversarial perturbations optimized per image, common corruptions simulate systematic degradations such as Gaussian sensor noise, enabling controlled analysis of how model accuracy and predictive uncertainty evolve as distribution shift intensifies.
+
+\subsection{Post-Hoc Neural Network Calibration}
+Guo et al.\ demonstrated that modern deep neural networks frequently suffer from miscalibration, producing high softmax probabilities even when predictions are inaccurate \cite{guo2017calibration}. They showed that post-hoc temperature scaling—optimizing a single scalar temperature parameter $T$ on a held-out validation set—effectively reduces calibration error on in-distribution data without altering the argmax class predictions. However, subsequent analyses indicate that temperature parameters tuned exclusively on clean validation splits may not generalize under severe covariate shift.
+
+\subsection{Frozen Vision-Language Encoders (\texttt{SigLIP 2})}
+Pretrained vision-language encoders such as \texttt{SigLIP 2} learn semantically rich visual representations transferable to downstream classification and multimodal reasoning tasks \cite{siglip2_2025}. Evaluating a linear probe atop a frozen \texttt{google/siglip2-base-patch16-224} backbone isolates the behavior of post-hoc calibration and abstention rules from representation fine-tuning, reflecting practical deployment scenarios where large foundation encoders remain frozen.
+
+\subsection{Uncertainty Quantification and Selective Abstention}
+Selective classification allows a model to abstain on low-confidence inputs, trading coverage for lower empirical risk. Predictive entropy captures dispersion across all class probabilities, whereas split conformal prediction offers distribution-free finite-sample marginal coverage guarantees under exchangeability between calibration and test samples \cite{angelopoulos2021gentle}. When test inputs undergo severe corruption, exchangeability is violated, making empirical risk-coverage curves and selective accuracy essential diagnostics.
+
+\begin{table}[h]
+\centering
+\caption{Literature and resource positioning for Subject 20.}
+\label{tab:lit_matrix}
+\begin{tabular}{p{3.2cm}p{3.6cm}p{5.5cm}}
+\toprule
+Reference / Resource & Core Focus & Relevance \& Scope Boundary for Subject 20 \\
+\midrule
+Krizhevsky (2009) \cite{krizhevsky2009learning} & \texttt{CIFAR-100} 100-class image benchmark & Source of clean training/validation split (45,000 train / 5,000 val, \texttt{seed=42}). \\
+Hendrycks \& Dietterich (2019) \cite{hendrycks2019benchmarking} & \texttt{CIFAR-100-C} / \texttt{ImageNet-C} corruptions & Provides graded corruption severities; we evaluate \texttt{gaussian\_noise} severities $1$, $3$, $5$. \\
+Guo et al.\ (2017) \cite{guo2017calibration} & Post-hoc temperature scaling \& ECE & Basis for $T=1.0$ baseline vs.\ validation-fitted $T=0.8033$; reveals shift sensitivity at $T<1$. \\
+Tschannen et al.\ (2025) \cite{siglip2_2025} & \texttt{SigLIP 2} vision-language encoder & Used as frozen feature extractor (\texttt{google/siglip2-base-patch16-224}, 768-dim features). \\
+Angelopoulos et al.\ (2021) \cite{angelopoulos2021gentle} & Conformal prediction \& uncertainty & Motivates split conformal quantile ($\hat{q}=0.8664$, $\alpha=0.10$) and selective abstention analysis. \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Methodology}
-\subsection{Dataset Provenance and Splits}
-We use the clean \texttt{CIFAR-100} training set \cite{krizhevsky2009learning} split deterministically (seed 42, stratified 90\%/10\%) into 45,000 training and 5,000 validation images, and evaluate on \texttt{WNJXYK/TTA-CIFAR-100-C} (\texttt{gaussian\_noise}, revision \texttt{v1.0}, severities 1, 3, and 5; 10,000 images per severity) with verified 100-class label alignment.
+\subsection{Dataset Provenance, Splits, and Leakage Prevention}
+We use the clean \texttt{CIFAR-100} training set \cite{krizhevsky2009learning} comprising $50,000$ RGB images across $100$ fine-grained classes. To enforce strict separation between model fitting, post-hoc calibration, and shift evaluation, the clean set is partitioned deterministically (\texttt{seed=42}, stratified $90\%/10\%$) into $45,000$ training images and $5,000$ validation images (\texttt{Clean\_Val}).
 
-\subsection{Baselines and Proposed Abstention}
-All parameters of \texttt{google/siglip2-base-patch16-224} are frozen. A linear head (\texttt{nn.Linear(768, 100)}) is trained on clean training features. Baseline 1 uses uncalibrated softmax confidence ($T=1.0$). Baseline 2 applies temperature scaling tuned solely on the validation split ($T=0.8033$). The proposed abstention comparison evaluates normalized Shannon entropy and split conformal nonconformity thresholding ($\hat{q}=0.8664$ at $\alpha=0.10$) alongside risk-coverage curves and selective accuracy across rejection rates $\{0.0, 0.1, 0.2, 0.3, 0.5\}$.
+For distribution-shift evaluation, we use \texttt{WNJXYK/TTA-CIFAR-100-C} (\texttt{gaussian\_noise}, revision \texttt{v1.0}) across severities $1$, $3$, and $5$, with $10,000$ images per severity and verified $100$-class label alignment. No corrupted samples are used during linear classifier training, temperature optimization, or conformal quantile estimation.
+
+\subsection{Frozen Feature Extraction and Linear Probing}
+All weights of \texttt{google/siglip2-base-patch16-224} remain frozen throughout the pipeline. Each image is mapped to a $768$-dimensional visual embedding vector, and a single linear classification layer (\texttt{nn.Linear(768, 100)}) is trained solely on the $45,000$ clean training embeddings to produce unscaled class logits $z \in \mathbb{R}^{100}$.
+
+\subsection{Post-Hoc Calibration and Evaluation Metrics}
+Given logits $z \in \mathbb{R}^{100}$, temperature scaling introduces a positive scalar $T > 0$ to compute calibrated class probabilities:
+\begin{equation}
+\hat{p}_i(T) = \frac{\exp(z_i / T)}{\sum_{j=1}^{100} \exp(z_j / T)}, \quad i \in \{1, \dots, 100\}.
+\end{equation}
+Baseline 1 uses uncalibrated softmax probabilities ($T = 1.0$), whereas Baseline 2 fits $T$ by minimizing negative log-likelihood exclusively on \texttt{Clean\_Val}, yielding $T = 0.8033$. The predicted class is $\hat{y} = \arg\max_i \hat{p}_i(T)$ with calibrated confidence $\hat{c} = \max_i \hat{p}_i(T)$.
+
+To quantify alignment between predicted confidence and empirical accuracy, we compute Expected Calibration Error (ECE) by partitioning predictions into $M$ equal-width confidence bins $B_m$:
+\begin{equation}
+\text{ECE} = \sum_{m=1}^{M} \frac{|B_m|}{N} \left| \text{acc}(B_m) - \text{conf}(B_m) \right|,
+\end{equation}
+where $\text{acc}(B_m)$ and $\text{conf}(B_m)$ denote the average accuracy and average confidence in bin $B_m$, and $N$ is the split size.
+
+\subsection{Uncertainty Scoring and Abstention Mechanisms}
+We evaluate two uncertainty ranking scores alongside conformal thresholding for selective decision-making:
+\begin{enumerate}
+    \item \textbf{Calibrated Confidence Uncertainty:} $u_{\text{conf}}(x) = 1 - \max_i \hat{p}_i(T)$, which ranks predictions by inverse peak calibrated probability.
+    \item \textbf{Normalized Shannon Entropy:} $u_{\text{ent}}(x) = -\frac{1}{\log(100)} \sum_{i=1}^{100} \hat{p}_i(T) \log \hat{p}_i(T) \in [0, 1]$, which captures uncertainty across the full predictive distribution rather than only the top class.
+    \item \textbf{Split Conformal Thresholding:} Using \texttt{Clean\_Val} as the calibration set, we compute nonconformity scores $s_k = 1 - \hat{p}_{y_k}(T)$ for true labels $y_k$ and obtain the empirical quantile $\hat{q} = 0.8664$ at significance level $\alpha = 0.10$ \cite{angelopoulos2021gentle}. At test time, any class with $1 - \hat{p}_i(T) \le \hat{q}$ belongs to the prediction set, and empty or ambiguous outputs trigger abstention.
+\end{enumerate}
+For selective prediction analysis, we sweep rejection rates $r \in \{0.0, 0.1, 0.2, 0.3, 0.5\}$ (corresponding to coverage $1 - r$) and measure selective accuracy on retained predictions alongside risk-coverage curves ($\text{Risk} = 1 - \text{Selective Accuracy}$) and Error-Detection AUROC.
 
 \section{Results and Analysis}
-Table~\ref{tab:summary} summarizes accuracy, ECE, error-detection AUROC, and conformal abstention rates across splits. Figure~\ref{fig:rc} shows risk-coverage curves.
+\subsection{Accuracy, Calibration Drift, and Error Detection}
+Table~\ref{tab:summary} summarizes top-1 accuracy, ECE before and after temperature scaling, and Error-Detection AUROC across \texttt{Clean\_Val} and Gaussian noise severities $1$, $3$, and $5$.
 
 \begin{table}[h]
 \centering
@@ -48,7 +113,37 @@ GaussianNoise\_Sev5 & 0.2294 & 0.0734 & 0.1618 & 0.8013 / 0.8173 \\
 \end{tabular}
 \end{table}
 
-At a $30\%$ rejection rate ($0.70$ coverage), selective accuracy rises from $0.8298$ to $0.9646$ (Cal-Conf) and $0.9606$ (Entropy) on \texttt{Clean\_Val}, and from $0.2294$ to $0.2979$ (Cal-Conf) and $0.3027$ (Entropy) on \texttt{GaussianNoise\_Sev5}. High-confidence errors remain a failure mode under severe noise when model accuracy degrades.
+Three clear empirical patterns emerge from Table~\ref{tab:summary}:
+\begin{itemize}
+    \item \textbf{Substantial Accuracy Degradation:} Clean validation accuracy starts at $0.8298$, drops to $0.5653$ under mild noise (\texttt{Sev1}), falls sharply to $0.3112$ at \texttt{Sev3}, and reaches $0.2294$ under severe corruption (\texttt{Sev5}).
+    \item \textbf{Asymmetric Effect of Temperature Scaling ($T = 0.8033$):} Because $T < 1$ sharpens the softmax distribution, it substantially improves calibration on \texttt{Clean\_Val} (reducing ECE from $0.0410$ to $0.0138$) and still helps under mild noise (\texttt{Sev1}: $0.0532 \to 0.0274$). Conversely, at \texttt{Sev3} and \texttt{Sev5}, logit sharpening exacerbates overconfidence, increasing ECE from $0.0355$ to $0.1185$ and from $0.0734$ to $0.1618$, respectively.
+    \item \textbf{Error-Detection Crossover:} On \texttt{Clean\_Val} and \texttt{Sev1}, calibrated confidence achieves slightly higher Error-Detection AUROC ($0.9072$ and $0.8645$) than normalized entropy ($0.8963$ and $0.8558$). Under stronger noise (\texttt{Sev3} and \texttt{Sev5}), normalized entropy overtakes calibrated confidence ($0.8333$ vs.\ $0.8267$ at \texttt{Sev3}; $0.8173$ vs.\ $0.8013$ at \texttt{Sev5}), indicating that full-distribution dispersion is more informative when top-1 probabilities become artificially peaked.
+\end{itemize}
+
+\subsection{Selective Prediction and Risk-Coverage Trade-Offs}
+Table~\ref{tab:ablation} compares full-coverage accuracy ($r = 0.0$) against selective accuracy at a $30\%$ rejection rate ($r = 0.3$, coverage $0.70$), while Figure~\ref{fig:rc} illustrates the full risk-coverage trajectories across all four splits.
+
+\begin{table}[h]
+\centering
+\caption{Selective accuracy comparison between full coverage ($r=0.0$) and $30\%$ abstention ($r=0.3$).}
+\label{tab:ablation}
+\begin{tabular}{lcccc}
+\toprule
+Split & Rejection Rate & Coverage & Sel-Acc (Cal-Conf) & Sel-Acc (Entropy) \\
+\midrule
+Clean\_Val & 0.0 & 1.0 & 0.8298 & 0.8298 \\
+Clean\_Val & 0.3 & 0.7 & 0.9646 & 0.9606 \\
+GaussianNoise\_Sev1 & 0.0 & 1.0 & 0.5653 & 0.5653 \\
+GaussianNoise\_Sev1 & 0.3 & 0.7 & 0.7274 & 0.7210 \\
+GaussianNoise\_Sev3 & 0.0 & 1.0 & 0.3112 & 0.3112 \\
+GaussianNoise\_Sev3 & 0.3 & 0.7 & 0.4096 & 0.4109 \\
+GaussianNoise\_Sev5 & 0.0 & 1.0 & 0.2294 & 0.2294 \\
+GaussianNoise\_Sev5 & 0.3 & 0.7 & 0.2979 & 0.3027 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rejecting the $30\%$ most uncertain samples consistently improves accuracy across every split: on \texttt{Clean\_Val}, selective accuracy rises from $0.8298$ to $0.9646$ (Cal-Conf) and $0.9606$ (Entropy); on \texttt{Sev1}, it increases from $0.5653$ to $0.7274$ (Cal-Conf); and on \texttt{Sev5}, it rises from $0.2294$ to $0.2979$ (Cal-Conf) and $0.3027$ (Entropy). Mirroring the AUROC crossover, normalized entropy yields slightly higher selective accuracy than calibrated confidence at \texttt{Sev3} and \texttt{Sev5}.
 
 \begin{figure}[h]
 \centering
@@ -58,10 +153,21 @@ At a $30\%$ rejection rate ($0.70$ coverage), selective accuracy rises from $0.8
 \end{figure}
 
 \section{Discussion and Limitations}
-Fitting temperature scaling on clean validation yields $T < 1$, sharpening probabilities: this improves calibration on clean validation but can worsen overconfidence under heavy corruption. Conformal abstention rates increase with noise severity ($0.0034$ on \texttt{Clean\_Val} to $0.1046$ on \texttt{Sev5}). No autonomous navigation or physical action execution is claimed.
+\subsection{Failure Mode Analysis and Conformal Shift}
+A central takeaway for vision-language agent design is that post-hoc calibration tuned solely on clean validation data is not invariant to severe visual corruption. Because \texttt{SigLIP 2} features are slightly underconfident on clean \texttt{CIFAR-100} validation data, temperature optimization selects $T = 0.8033 < 1$. When Gaussian noise distorts input images at \texttt{Sev3} and \texttt{Sev5}, multiplying logits by $1/T \approx 1.245$ pushes erroneous predictions toward high confidence, producing high-confidence failure modes that cannot be fully eliminated even at $30\%$ abstention.
+
+Similarly, split conformal abstention rates increase monotonically with corruption severity—from $0.0034$ on \texttt{Clean\_Val} to $0.0423$ on \texttt{Sev1}, $0.0892$ on \texttt{Sev3}, and $0.1046$ on \texttt{Sev5}—reflecting the breakdown of exchangeability between clean validation and noisy test distributions \cite{angelopoulos2021gentle}. While increased abstention appropriately signals distribution shift, fixed clean thresholds alone do not preserve the nominal $1 - \alpha = 0.90$ coverage guarantee under heavy noise.
+
+\subsection{Methodological Limitations}
+To maintain scientific rigor, we explicitly note three scope boundaries:
+\begin{enumerate}
+    \item \textbf{Single Corruption Family and Frozen Backbone:} Experiments are restricted to synthetic \texttt{gaussian\_noise} on \texttt{CIFAR-100-C} using frozen \texttt{google/siglip2-base-patch16-224} features and a linear classifier; other corruptions (blur, weather, digital artifacts) or fine-tuned encoders may exhibit different calibration profiles.
+    \item \textbf{Single-Seed Controlled Setup:} Splits and model training use a fixed deterministic seed (\texttt{seed=42}) appropriate for a six-week mini-project rather than multi-seed variance sweeps.
+    \item \textbf{No Embodied Control Claims:} All evaluations are conducted offline on image classification splits; no autonomous navigation, robotic manipulation, or physical action execution is claimed.
+\end{enumerate}
 
 \section{Conclusion}
-Post-hoc calibration and uncertainty-based abstention improve error detection and selective accuracy on frozen \texttt{SigLIP 2} features, while severe corruptions expose calibration drift when temperature is tuned only on clean data. Future work can evaluate additional corruption families, multi-seed runs, and end-to-end multimodal agent tasks.
+We investigated uncertainty-aware visual perception using a frozen \texttt{SigLIP 2} encoder and linear probe on \texttt{CIFAR-100} and \texttt{CIFAR-100-C} Gaussian noise. Post-hoc temperature scaling ($T = 0.8033$) markedly improves calibration on clean and mildly noisy inputs, while uncertainty-based abstention via calibrated confidence and normalized entropy consistently improves selective accuracy across all tested severities. At the same time, severe noise exposes calibration drift when $T < 1$ is fitted solely on clean validation data, highlighting the value of entropy-based uncertainty and shift-aware abstention for reliable decision-making agents. Future work can extend this protocol to additional corruption families, multi-seed evaluations, and adaptive test-time calibration.
 
 \bibliographystyle{plain}
 \bibliography{references}
